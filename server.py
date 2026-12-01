@@ -1,8 +1,12 @@
+import os
+
+# DeepFloyd IF pins SentencePiece 0.1.x, which ships legacy generated descriptors.
+os.environ.setdefault("PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION", "python")
+
 from flask import Flask, request, send_file
 import base64
 import glob
 import io
-import os
 import torch
 from flask_autoindex import AutoIndex
 from deepfloyd_if.modules import IFStageI, IFStageII, StableStageIII

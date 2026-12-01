@@ -10,7 +10,7 @@ RUN echo 'echo "2. Run \`python3 ./generate.py \"An app logo featuring an apple 
 RUN apt-get install zip -y
 RUN pip3 install deepfloyd_if==1.0.2rc0
 RUN pip3 install flask xformers==0.0.16
-RUN pip3 install protobuf==3.20.0
+RUN pip3 install protobuf==5.29.6
 RUN pip3 install git+https://github.com/openai/CLIP.git --no-deps
 RUN pip3 install flask_autoindex
 
