@@ -14,9 +14,8 @@ RUN pip3 install protobuf==5.29.6
 RUN pip3 install git+https://github.com/openai/CLIP.git --no-deps
 RUN pip3 install flask_autoindex
 
-RUN git clone https://github.com/martyn/DeepFloydIF-Server /IF/
-
 WORKDIR /IF
+COPY server.py generate.py ./
 RUN mkdir /IF/models && mv /root/.cache /IF/models/.cache && ln -sf /IF/models/.cache /root/
 RUN mkdir /IF/output
 
