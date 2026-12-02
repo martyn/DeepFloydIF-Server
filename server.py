@@ -1,13 +1,14 @@
+import os
+
+# DeepFloyd IF pins SentencePiece 0.1.x, which ships legacy generated descriptors.
+os.environ.setdefault("PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION", "python")
+
 from flask import Flask, request, send_file
 import base64
 import glob
 import io
-import os
 import torch
 from flask_autoindex import AutoIndex
-from deepfloyd_if.modules import IFStageI, IFStageII, StableStageIII
-from deepfloyd_if.modules.t5 import T5Embedder
-from deepfloyd_if.pipelines import dream
 
 app = Flask(__name__)
 AutoIndex(app, browse_root='output/')
@@ -21,6 +22,11 @@ t5 = None
 @app.route('/generate_image', methods=['POST'])
 def generate_image():
     global if_I, if_II, if_III, t5
+    # Importing the IF modules loads the CLIP model as well as the inference code.
+    from deepfloyd_if.modules import IFStageI, IFStageII
+    from deepfloyd_if.modules.t5 import T5Embedder
+    from deepfloyd_if.pipelines import dream
+
     stage = int(request.form.get('stage'))
     prompt = request.form.get('prompt')
     count=1
