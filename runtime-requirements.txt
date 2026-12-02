@@ -1,0 +1,8 @@
+# Diffusers 0.16 uses cached_download, removed from huggingface-hub 0.26.
+huggingface-hub==0.25.2
+protobuf==5.29.6
+Jinja2==3.1.6
+Pillow==12.3.0
+requests==2.34.2
+urllib3==2.8.0
+certifi==2026.11.20
