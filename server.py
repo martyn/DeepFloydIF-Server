@@ -2,8 +2,7 @@ from flask import Flask, request, send_file
 import io
 import torch
 from diffusers import IFPipeline, IFSuperResolutionPipeline
-from diffusers.pipelines.deepfloyd_if import smart50_timesteps, smart100_timesteps
-from diffusers.utils import pt_to_pil
+from diffusers.pipelines.deepfloyd_if import IFSafetyChecker, smart50_timesteps, smart100_timesteps
 from flask_autoindex import AutoIndex
 
 app = Flask(__name__)
@@ -19,20 +18,24 @@ if_I = None
 if_II = None
 
 
+class SafetyChecker(IFSafetyChecker):
+    def __init__(self, config):
+        super().__init__(config)
+        self.post_init()  # transformers 5 cannot load a model without this call, and diffusers 0.43 leaves it out
+
+
+def load_pipeline(pipeline_class, repo, **components):
+    options = dict(variant="fp16", dtype=torch.float16)
+    safety_checker = SafetyChecker.from_pretrained(repo, subfolder="safety_checker", **options)
+    return pipeline_class.from_pretrained(repo, safety_checker=safety_checker, watermarker=None, **components, **options)
+
+
 def load_models():
     global if_I, if_II
-    options = dict(
-        variant="fp16",
-        dtype=torch.float16,
-        safety_checker=None,
-        feature_extractor=None,
-        watermarker=None,
-        requires_safety_checker=False,
-    )
-    stage_I = IFPipeline.from_pretrained("DeepFloyd/IF-I-XL-v1.0", **options)
+    stage_I = load_pipeline(IFPipeline, "DeepFloyd/IF-I-XL-v1.0")
     # The text encoder and the stage I model take turns on the GPU, together they need more than 24 GB.
     stage_I.enable_model_cpu_offload(device=device)
-    if_II = IFSuperResolutionPipeline.from_pretrained("DeepFloyd/IF-II-L-v1.0", text_encoder=None, tokenizer=None, **options).to(device)
+    if_II = load_pipeline(IFSuperResolutionPipeline, "DeepFloyd/IF-II-L-v1.0", text_encoder=None, tokenizer=None).to(device)
     if_I = stage_I
 
 
@@ -68,7 +71,7 @@ def generate(pipeline, style_embeds, style_weight, **kwargs):
         pipeline.unet.register_forward_hook(mix_style),
     ]
     try:
-        return pipeline(output_type="pt", **kwargs).images
+        return pipeline(**kwargs).images
     finally:
         for hook in hooks:
             hook.remove()
@@ -86,25 +89,28 @@ def generate_image():
     negative_embeds, _ = if_I.encode_prompt(NEGATIVE_PROMPT, do_classifier_free_guidance=False, clean_caption=True)
     style_embeds, _ = if_I.encode_prompt(STYLE_PROMPT, do_classifier_free_guidance=False, clean_caption=True)
 
-    image = generate(
+    # The pipelines run the safety checker on "pil" output, so on the image that is sent back.
+    images = generate(
         if_I, style_embeds, STYLE_WEIGHT_I,
         prompt_embeds=prompt_embeds,
         negative_prompt_embeds=negative_embeds,
         guidance_scale=7.0,
         timesteps=smart100_timesteps,
+        output_type="pil" if stage == 1 else "pt",
     )
     if stage != 1:
-        image = generate(
+        images = generate(
             if_II, style_embeds, STYLE_WEIGHT_II,
-            image=image,
+            image=images,
             prompt_embeds=prompt_embeds,
             negative_prompt_embeds=empty_embeds,
             guidance_scale=4.0,
             timesteps=smart50_timesteps,
+            output_type="pil",
         )
 
     byte_arr = io.BytesIO()
-    pt_to_pil(image)[0].save(byte_arr, format='PNG')
+    images[0].save(byte_arr, format='PNG')
     byte_arr.seek(0)
 
     return send_file(byte_arr, mimetype='image/png')
