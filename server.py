@@ -40,7 +40,8 @@ def generate(pipeline, style_embeds, style_weight, **kwargs):
     """Run a pipeline and blend in the noise predicted for the style prompt.
 
     The pipelines predict noise for [negative, prompt]. The hooks add the style prompt as a
-    third entry and mix its prediction into the one for the prompt.
+    third entry and mix its prediction into the one for the prompt. As in deepfloyd_if, the
+    style prompt also replaces the prompt in the text part of the timestep embedding.
     """
     def add_style(unet, args, kwargs):
         sample, timestep = args
@@ -51,6 +52,10 @@ def generate(pipeline, style_embeds, style_weight, **kwargs):
             kwargs["class_labels"] = torch.cat([kwargs["class_labels"], kwargs["class_labels"][count:]])
         return (torch.cat([sample, sample[count:]]), timestep), kwargs
 
+    def pool_style(add_embedding, args):
+        negative, prompt, style = args[0].chunk(3)
+        return (torch.cat([negative, style, style]),)
+
     def mix_style(unet, args, output):
         negative, prompt, style = output[0].chunk(3)
         noise, variance = prompt.chunk(2, dim=1)
@@ -59,6 +64,7 @@ def generate(pipeline, style_embeds, style_weight, **kwargs):
 
     hooks = [
         pipeline.unet.register_forward_pre_hook(add_style, with_kwargs=True),
+        pipeline.unet.add_embedding.register_forward_pre_hook(pool_style),
         pipeline.unet.register_forward_hook(mix_style),
     ]
     try:
